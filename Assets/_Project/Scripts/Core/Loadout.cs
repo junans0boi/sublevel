@@ -106,13 +106,14 @@ namespace Game.Core
         // Seconds from a shot to the next one the weapon may fire. `burstShot`: the shot's place in its burst
         // (1 = first). Single shots on a weapon that can fire faster wait at least `singleModeInterval`; the last
         // shot of a burst waits the weapon's burst gap.
+        // A bolt action (ADR-488) also waits out its bolt cycle; server and client both schedule by this.
         public static double IntervalAfter(WeaponDef weapon, FireMode mode, int burstShot, double singleModeInterval)
         {
             switch (mode)
             {
                 case FireMode.Auto: return weapon.FireInterval;
                 case FireMode.Burst: return burstShot < weapon.Burst ? weapon.FireInterval : Math.Max(weapon.FireInterval, Math.Max(weapon.BurstGapSeconds, singleModeInterval));
-                default: return ModeCount(weapon) > 1 ? Math.Max(weapon.FireInterval, singleModeInterval) : weapon.FireInterval;
+                default: return Math.Max(weapon.BoltCycleSeconds, ModeCount(weapon) > 1 ? Math.Max(weapon.FireInterval, singleModeInterval) : weapon.FireInterval);
             }
         }
 

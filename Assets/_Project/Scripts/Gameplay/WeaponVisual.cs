@@ -332,8 +332,10 @@ namespace Game.Gameplay
 
         // Both gloved hands on the weapon: the right where the third-person hand holds it, the left on the handguard
         // (or cupping the right on a pistol), or at the magazine well while reloading.
+        BoltFx _bolt;
         void PlaceArms(int id, Transform model, Quaternion weaponTurn, ActionPose act)
         {
+            if (_bolt == null) _bolt = GetComponent<BoltFx>();
             float ahead = _anim != null ? _anim.SupportAheadOf(id) : 0f;
             var arms = ahead > 0f && !HiddenForScope ? Arms() : null;
             if (arms == null)
@@ -353,6 +355,8 @@ namespace Game.Gameplay
                 : right + axis * ahead - up * CombatantAnimation.SupportPalmBelowBore;
             if (act.LeftBlend > 0.001f)
                 left = Vector3.Lerp(left, right + axis * act.LeftA + up * act.LeftU + across * act.LeftC, act.LeftBlend);
+            // Working a bolt (ADR-488): the right hand leaves the grip for the handle and comes back.
+            if (act.RightBlend > 0.001f && _bolt != null && _bolt.TryHandle(out var handle)) right = Vector3.Lerp(right, handle, act.RightBlend);
             arms.Place(cam, 1, right, across * 0.75f + up * 0.65f, 0.85f);
             arms.Place(cam, 0, left, -up * 0.9f - across * 0.3f, act.LeftBlend > 0.001f ? 0.45f : 0.75f);
             _anim.ShowMagAt(act.MagInHand, left - up * 0.02f, basis);

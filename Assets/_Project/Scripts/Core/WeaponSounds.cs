@@ -20,6 +20,7 @@ namespace Game.Core
     {
         // Resources/Shots clip name prefixes (Audio/Weapons/Freesound, tools/sound_shots.json).
         public const string SuppressedNear = "gun_suppressed_near_", IndoorTail = "gun_tail_indoor_", DryFire = "gun_dryfire_", Casing = "gun_casing_";
+        public const string BoltOpen = "gun_bolt_open_", BoltClose = "gun_bolt_close_"; // ADR-488
         public const string Ricochet = "impact_ricochet_";
         // Resources/Sfx clip name prefixes of the body sounds (#288, tools/sound_combat.json).
         public const string MeleeSwing = "melee_swing_", PainGrunt = "pain_grunt_", HealStart = "heal_bandage_", Pickup = "loot_rummage_", SwimStroke = "swim_stroke_";

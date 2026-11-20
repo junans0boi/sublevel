@@ -422,6 +422,22 @@ namespace Game.Gameplay
             if (set.Length > 0 && Play(_bodySource, set[Random.Range(0, set.Length)], _dryFireVolume)) DryFiresPlayed++;
         }
 
+        // A bolt action's bolt (ADR-488): the click of it opening, the clack of it shutting; a round pushed into the
+        // magazine is the dry-fire click, softer and higher. Heard like a reload.
+        public int BoltSoundsPlayed { get; private set; }
+        public bool PlayBolt(bool open)
+        {
+            var set = GunSet(open ? WeaponSounds.BoltOpen : WeaponSounds.BoltClose);
+            if (set.Length == 0 || !Play(_bodySource, set[Random.Range(0, set.Length)], _reloadVolume)) return false;
+            BoltSoundsPlayed++;
+            return true;
+        }
+        public bool PlayRoundIn()
+        {
+            var set = GunSet(WeaponSounds.DryFire);
+            return set.Length > 0 && Play(_bodySource, set[Random.Range(0, set.Length)], _reloadVolume * 0.45f, 1.35f);
+        }
+
         // The rummage of a hand going into loot (own view: the pickup gesture is the local player's).
         void OnGesture(HandGesture g)
         {
@@ -491,6 +507,8 @@ namespace Game.Gameplay
         // The class's recorded reload (ADR-250), else the per-weapon clip from the prefab.
         AudioClip ReloadClip(int weaponId)
         {
+            // A bolt action opens its bolt to load (BoltFx plays the rounds going in and the bolt shutting).
+            if (GameData.Weapons.Find(weaponId) is WeaponDef def && def.IsBoltAction && GunSet(WeaponSounds.BoltOpen) is { Length: > 0 } bolt) return bolt[0];
             if (WeaponSounds.TryGet(weaponId, out var gun))
             {
                 var set = GunSet(WeaponSounds.ReloadName(gun.Class));

@@ -38,7 +38,7 @@ namespace Game.Gameplay
         {
             if (!_shots.IsNewShot(Time.timeAsDouble)) return;
             int id = _combatant.ActiveWeaponId;
-            if (!CasingRules.TryGet(id, out var spec)) return;
+            if (!CasingRules.TryGet(_combatant.ActiveWeapon, out var spec)) return;
             switch (spec.Timing)
             {
                 case EjectTiming.OnShot: Eject(spec, 1); break;
