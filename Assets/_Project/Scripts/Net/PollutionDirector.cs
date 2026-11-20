@@ -235,7 +235,7 @@ namespace Game.Net
                 int id = c.ObjectId;
                 if (c.Dead.Value) { _exposure.Remove(id); continue; }
                 var p = c.transform.position;
-                float dmg = Exposure(id).Step(_match, p.x, p.z, now);
+                float dmg = Exposure(id).Step(_match, p.x, p.y, p.z, now);
                 if (dmg > 0f)
                     c.ServerTakeDamage(new DamageInfo { Amount = dmg, Attacker = null, Zone = HitZone.Body, WeaponId = 0, Cause = DamageCause.Zone });
             }

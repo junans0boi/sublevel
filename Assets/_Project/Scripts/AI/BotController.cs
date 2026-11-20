@@ -872,8 +872,8 @@ namespace Game.AI
                 }
                 // The border need not run exactly through the pass: once at the point beyond it while still counted
                 // in the closing region, keep on toward the middle of the region beyond.
-                if (Flat(target - at) < EscapeOnwardMeters) _escapeOnward = true;
-                if (_escapeOnward) target = zones.RegionCentre(toRegion);
+                if (toRegion >= 0 && Flat(target - at) < EscapeOnwardMeters) _escapeOnward = true;
+                if (_escapeOnward && toRegion >= 0) target = zones.RegionCentre(toRegion);
                 return ZoneGoal.Escape;
             }
             // A player learns the final region only when enough regions are warned or lost (M7); the bot reads the same map.
@@ -881,7 +881,8 @@ namespace Game.AI
             if (final < 0) return ZoneGoal.None;
             if (zones.RegionIndexAt(at) != final)
             {
-                target = zones.RegionCentre(final);
+                // The high ground near the pole: the last of the final region the sloped gas reaches (ADR-484).
+                if (!zones.TryRefuge(final, out target)) target = zones.RegionCentre(final);
                 return ZoneGoal.ToFinalRegion;
             }
             // Only the final region is left: nobody may hide until the end, the bots go looking for each other.

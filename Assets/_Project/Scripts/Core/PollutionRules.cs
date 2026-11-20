@@ -28,6 +28,16 @@ namespace Game.Core
         public float StageAccel = 0.05f;    // region closing k runs (1 + StageAccel * k) times faster
         public float FinalFactor = 0.7f;    // extra factor in the final region (about 42 m/min)
 
+        // ---- Gas level (ADR-484, [proposal]) ----
+        public float GasRiseMinutes = 3f;       // closing 1: lowest ground -> highest ground + GasTopMargin
+        public float GasRiseStageFactor = 0.9f; // each later closing rises this much faster
+        public float GasTopMargin = 5f;         // the full level stands this far above the region's highest ground
+        public float GasBreathHeight = 1.5f;    // a combatant breathes the gas once the level is this far above its feet
+        public float FinalFloodMinutes = 25f;   // the final region (and every gassed region) is wholly under gas from here: the match length cap
+        public float FinalSafeRadius = 100f;    // final slope = level span / this: ground farther than this from the pole floods before the pole's top
+        public float FinalDpsStart = 8f;        // the final region's damage ramps from this at its confirmation...
+        public float FinalDpsEnd = 20f;         // ...to this at FinalFloodMinutes
+
         // ---- Damage (health per second at 100 hp), by number of confirmed regions 1..6 ----
         public float[] Dps = { 2f, 3.2f, 5f, 8f, 12.6f, 20f };
         public float TickSeconds = 0.5f;    // damage is applied in steps this long
@@ -65,6 +75,7 @@ namespace Game.Core
             for (int i = 0; i < r.ConfirmMinutes.Length; i++) r.ConfirmMinutes[i] /= scale;
             r.WarningLeadSeconds /= scale;
             r.MinConfirmGapMinutes /= scale;
+            r.GasRiseMinutes /= scale; r.FinalFloodMinutes /= scale;
             r.FlatSpeed *= scale; r.RoadSpeed *= scale; r.SteepSpeed *= scale;
             return r;
         }

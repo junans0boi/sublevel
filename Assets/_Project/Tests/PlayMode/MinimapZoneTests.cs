@@ -85,7 +85,7 @@ namespace Game.Tests
         {
             yield return new WaitForSeconds(0.4f);
             Assert.AreEqual(expect, map.ShownState(region), "the minimap shows " + expect);
-            if (expect != ZoneState.Safe) StringAssert.Contains(Minimap.ZoneTag(expect), map.NameLabelOf(region));
+            if (expect != ZoneState.Safe) StringAssert.Contains(Minimap.ZoneTag(expect, director.EndingOf(region)), map.NameLabelOf(region));
             yield return UiShot.Save(Path.Combine(folder, file), 1920, 1080);
         }
     }

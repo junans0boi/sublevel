@@ -94,16 +94,26 @@ namespace Game.Net
 
         public const float DoomedLeadSeconds = 45f;
 
-        // The front has reached this point or will within DoomedLeadSeconds (bots leave, hunters leave it for last).
-        public bool IsDoomed(Vector3 p)
+        // The gas is over this point or will be within DoomedLeadSeconds, or its region is being bombarded (ADR-484):
+        // bots leave, hunters leave it for last. A spot high above a rising level is not doomed yet.
+        public bool IsDoomed(Vector3 p) => _match != null && _match.Timeline.Doomed(p.x, p.y, p.z, Now, DoomedLeadSeconds);
+
+        // Gas or bombardment for a region (ADR-484); the map and the announcements name it from the warning on.
+        public RegionEnding EndingOf(int region) => _match != null ? _match.EndingOf(region) : RegionEnding.Gas;
+
+        // The ground of a region the gas reaches last (its highest; in the final region the high ground near the pole).
+        public bool TryRefuge(int region, out Vector3 at)
         {
-            if (_match == null) return false;
-            int cell = _match.CellAt(p.x, p.z);
-            return !_match.Timeline.Grid.IsSea(cell) && _match.Timeline.ArriveMinutes[cell] * 60.0 <= Now + DoomedLeadSeconds;
+            at = default;
+            int cell = _match != null ? _match.Timeline.RefugeCell(region) : -1;
+            if (cell < 0) return false;
+            var tl = _match.Timeline;
+            at = new Vector3(tl.CellX(cell), tl.Grid.Ground[cell], tl.CellZ(cell));
+            return true;
         }
 
-        // Where a bot in the gas (or about to be) should go: the middle of the nearest region the front is not at
-        // yet; the final region when nothing nearer is open. False when it is not doomed or nowhere is left.
+        // Where a bot in the gas (or about to be) should go: the middle of the nearest region the gas is not at yet;
+        // when none is left, the refuge of the final region (or of its own), with toRegion = -1. False when it is not doomed.
         public bool TryEscapeTarget(Vector3 from, int skip, out Vector3 target, out int pass, out int toRegion)
         {
             target = default; pass = -1; toRegion = -1;
@@ -117,7 +127,8 @@ namespace Game.Net
                 float d = (c.x - from.x) * (c.x - from.x) + (c.z - from.z) * (c.z - from.z);
                 if (d < best) { best = d; toRegion = r; target = c; }
             }
-            return toRegion >= 0;
+            if (toRegion >= 0) return true;
+            return TryRefuge(BotPollutionPlan.RefugeRegion(_match.Timeline, RegionIndexAt(from), FinalRegionRevealed), out target);
         }
 
         // Region transitions, from the clock: the match is deterministic, so every peer sees the same moments.

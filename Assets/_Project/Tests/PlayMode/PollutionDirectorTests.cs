@@ -78,7 +78,8 @@ namespace Game.Tests
             for (int seed = 1; seed < 80; seed++)
             {
                 Assert.IsTrue(_director.ServerConfigure(Fast(), seed));
-                if (accept(_director.Match.Timeline.Order[0])) return;
+                int first = _director.Match.Timeline.Order[0];
+                if (accept(first) && _director.Match.EndingOf(first) == RegionEnding.Gas) return; // a bombarded first region deals no gas damage (ADR-484)
             }
             Assert.Fail("no seed gives the first region the test needs");
         }
@@ -129,7 +130,9 @@ namespace Game.Tests
             int first = m.Timeline.Order[0];
             var at = _director.RegionCentre(first);
             int cell = m.CellAt(at.x, at.z);
+            t = m.Timeline.ConfirmSeconds[1] - 1; // the gas has risen over the whole first region by then (Fast: 3 s rise)
             float plain = m.Timeline.DamagePerSecond(cell, t + 60);
+            Assert.Greater(plain, 0f);
             cover.UseAntidote(t + 60, m.Rules);
             Assert.AreEqual(plain * 0.1f, m.DamagePerSecondAt(at.x, at.z, t + 60, cover.Cover), 1e-3f);
             yield return null;

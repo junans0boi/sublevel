@@ -22,6 +22,7 @@ namespace Game.Tests
             public float SlopeDegAt(float x, float z) => 5f;
             public byte RoadAt(float x, float z) => 0;
             public bool RiverAt(float x, float z) => x >= 1114f && x < 1126f;
+            public float HeightAt(float x, float z) => 0f;
         }
 
         static PollutionMatch Match(int seed = 3)
@@ -87,12 +88,14 @@ namespace Game.Tests
             int first = m.Timeline.Order[0];
             float x = first == 0 ? 1006f : 1234f, z = -400f;
             var e = new PollutionExposure();
-            Assert.AreEqual(0f, e.Step(m, x, z, 100), "front not there yet");
-            double t = 4 * 60 + 1;
-            Assert.AreEqual(0f, e.Step(m, x, z, t), "entering starts the step clock");
-            Assert.AreEqual(1f, e.Step(m, x, z, t + 0.5), 1e-4, "2 hp/s x 0.5 s");
-            Assert.AreEqual(2f, e.Step(m, x, z, t + 1.6), 1e-4, "two steps owed");
-            Assert.AreEqual(0f, e.Step(m, x, z, t + 1.7));
+            Assert.AreEqual(0f, e.Step(m, x, 0f, z, 100), "no gas yet");
+            Assert.AreEqual(0f, e.Step(m, x, 0f, z, 4 * 60 + 1), "the level is still below the breathing height");
+            double t = 4 * 60 + 60; // flat ground: the level passes 1.5 m at 4:54
+            Assert.AreEqual(0f, e.Step(m, x, 0f, z, t), "entering starts the step clock");
+            Assert.AreEqual(1f, e.Step(m, x, 0f, z, t + 0.5), 1e-4, "2 hp/s x 0.5 s");
+            Assert.AreEqual(2f, e.Step(m, x, 0f, z, t + 1.6), 1e-4, "two steps owed");
+            Assert.AreEqual(0f, e.Step(m, x, 0f, z, t + 1.7));
+            Assert.AreEqual(0f, new PollutionExposure().Step(m, x, 10f, z, t), "on a 10 m roof above the gas");
         }
 
         [Test]
@@ -101,16 +104,18 @@ namespace Game.Tests
             var m = Match();
             int first = m.Timeline.Order[0], fin = m.FinalRegion;
             float x = first == 0 ? 1006f : 1234f, z = -400f;
-            double t = 4 * 60 + 1;
+            double t = 4 * 60 + 60;
             var f = new PollutionExposure(); f.UseFilter(t, R);
             Assert.AreEqual(1f, m.DamagePerSecondAt(x, z, t, f.Cover), 1e-4);
             var a = new PollutionExposure(); a.UseFilter(t, R); a.UseAntidote(t, R);
             Assert.AreEqual(0.2f, m.DamagePerSecondAt(x, z, t, a.Cover), 1e-4, "stronger one wins");
             Assert.AreEqual(2f, m.DamagePerSecondAt(x, z, t + 61, f.Cover), 1e-4, "filter ran out");
-            // final region: the second confirmation, all contaminated, factor 1 whatever the cover
-            double late = 7.5 * 60 + 60;
+            // final region: late in its convergence everything is under, factor 1 whatever the cover
+            double late = 1400;
             float fx = fin == 0 ? 1006f : 1234f;
-            Assert.AreEqual(3.2f, m.DamagePerSecondAt(fx, z, late, a.Cover), 1e-4);
+            var late2 = new PollutionExposure(); late2.UseAntidote(late, R);
+            Assert.AreEqual(m.Timeline.GasDps(fin, late), m.DamagePerSecondAt(fx, z, late, late2.Cover), 1e-4);
+            Assert.Greater(m.Timeline.GasDps(fin, late), 8f, "the final ramp 8 -> 20");
         }
 
         [Test]
@@ -119,16 +124,21 @@ namespace Game.Tests
             var m = Match();
             int first = m.Timeline.Order[0];
             float x = first == 0 ? 1006f : 1234f, z = -400f;
-            var hud = PollutionHud.Build(m, 4 * 60 - 105 + 15, x, z, null);
+            var hud = PollutionHud.Build(m, 4 * 60 - 105 + 15, x, 0f, z, null);
             Assert.IsTrue(hud.BannerVisible);
             Assert.AreEqual(first, hud.BannerRegion);
             Assert.AreEqual(90f, hud.BannerSeconds, 1e-3);
             Assert.AreEqual("오염 경보 · 북령 1:30 후 확정", PollutionHud.BannerText(hud, "북령"));
             Assert.IsFalse(hud.InGas);
-            var e = new PollutionExposure(); e.UseAntidote(250, R);
-            hud = PollutionHud.Build(m, 255, x, z, e);
+            Assert.IsFalse(hud.HasGasLevel);
+            var e = new PollutionExposure(); e.UseAntidote(295, R);
+            hud = PollutionHud.Build(m, 300, x, 0f, z, e);
             Assert.IsTrue(hud.InGas);
-            Assert.IsFalse(hud.BannerVisible == false && m.Timeline.StateOf(1 - first, 255) == PollutionState.Warning);
+            Assert.IsTrue(hud.HasGasLevel);
+            StringAssert.EndsWith("m 아래", PollutionHud.LevelLine(hud));
+            Assert.IsFalse(PollutionHud.Build(m, 300, x, 20f, z, e).InGas, "20 m up is above the gas");
+            Assert.AreEqual("가스 수위 +20m 위", PollutionHud.LevelLine(PollutionHud.Build(m, 300, x, 20f, z, e)), "level 1.67 m at 300 s, body at 21.5 m");
+            Assert.IsFalse(hud.BannerVisible == false && m.Timeline.StateOf(1 - first, 300) == PollutionState.Warning);
             Assert.AreEqual(0.2f, hud.Dps, 1e-4);
             Assert.Greater(hud.Vignette01, 0f);
             Assert.IsTrue(hud.CoverIsAntidote);

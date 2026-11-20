@@ -29,11 +29,12 @@ namespace Game.Core
         public PollutionMatch(PollutionGrid grid, IReadOnlyList<int[]> adjacency, int regionCount, int seed, PollutionRules rules = null)
             : this(grid, PollutionOrder.Plan(regionCount, adjacency, seed), seed, rules) { }
 
-        public PollutionMatch(PollutionGrid grid, int[] order, int seed, PollutionRules rules = null)
+        // `endings` = null: drawn from the seed (RegionEndings.Assign), so a client gets the same from the snapshot.
+        public PollutionMatch(PollutionGrid grid, int[] order, int seed, PollutionRules rules = null, RegionEnding[] endings = null)
         {
             Rules = rules ?? PollutionRules.Current;
             Seed = seed;
-            Timeline = new PollutionTimeline(grid, order, Rules);
+            Timeline = new PollutionTimeline(grid, order, Rules, endings ?? RegionEndings.Assign(order, seed));
             GridHash = PollutionGridBuilder.Hash(Timeline);
             _states = new PollutionState[order.Length];
         }
@@ -52,13 +53,16 @@ namespace Game.Core
         public int CellAt(float x, float z) => Timeline.Grid.CellAt(x, z);
         public int RegionOfCell(int cell) => Timeline.Grid.Region[cell];
 
-        // Health lost per second at this world position right now (after any gas cover).
-        public float DamagePerSecondAt(float x, float z, double seconds, GasCover cover)
-        {
-            int cell = CellAt(x, z);
-            if (Timeline.Grid.IsSea(cell)) return 0f;
-            return Timeline.DamagePerSecond(cell, seconds, cover);
-        }
+        // Gas (rising level) or bombardment (missiles, the bombardment track) for a closing region; Gas for the final one (ADR-484).
+        public RegionEnding EndingOf(int region) => Timeline.EndingOf(region);
+
+        // Health lost per second by a combatant with its feet at this world position right now (after any gas cover).
+        public float DamagePerSecondAt(float x, float feetY, float z, double seconds, GasCover cover) =>
+            Timeline.DamagePerSecondAt(x, feetY, z, seconds, cover);
+
+        // Same, standing on the ground of that spot.
+        public float DamagePerSecondAt(float x, float z, double seconds, GasCover cover) =>
+            DamagePerSecondAt(x, Timeline.Grid.Ground[CellAt(x, z)], z, seconds, cover);
     }
 
     // One combatant's exposure: damage comes in steps of TickSeconds (0.5 s), the gas cover is theirs.
@@ -73,9 +77,9 @@ namespace Game.Core
 
         // Call each server tick. Returns the health to take now (0 between steps or outside the gas). Time spent
         // outside the gas is not charged: the step clock restarts on entering.
-        public float Step(PollutionMatch m, float x, float z, double now)
+        public float Step(PollutionMatch m, float x, float feetY, float z, double now)
         {
-            float dps = m.DamagePerSecondAt(x, z, now, Cover);
+            float dps = m.DamagePerSecondAt(x, feetY, z, now, Cover);
             if (dps <= 0f) { _next = -1; return 0f; }
             float tick = Math.Max(0.05f, m.Rules.TickSeconds);
             if (_next < 0) { _next = now + tick; return 0f; }

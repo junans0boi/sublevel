@@ -16,6 +16,7 @@ namespace Game.Core
         public float[] SlopeDeg; // terrain slope in degrees (0 on rivers)
         public byte[] Road;      // 0 none, 1 unpaved, 2 paved or bridge
         public bool[] River;     // river cell: slows the front (RiverFactor)
+        public float[] Ground;   // ground height in metres (world Y) at the cell centre: the gas level is measured against it
 
         public int Count => Width * Height;
         public bool IsSea(int i) => Region[i] == Sea;
@@ -32,7 +33,33 @@ namespace Game.Core
         {
             Width = width; Height = height; CellMeters = cellMeters;
             int n = width * height;
-            Region = new byte[n]; SlopeDeg = new float[n]; Road = new byte[n]; River = new bool[n];
+            Region = new byte[n]; SlopeDeg = new float[n]; Road = new byte[n]; River = new bool[n]; Ground = new float[n];
+        }
+    }
+
+    // How a closing region ends (ADR-484): heavy gas rising from its lowest ground (오염), or missiles (폐쇄, the
+    // bombardment track). The final region always ends in gas.
+    public enum RegionEnding : byte { Gas = 0, Bombard = 1 }
+
+    public static class RegionEndings
+    {
+        // Endings by region from the match seed: the closing regions (all but the last of `order`) split as evenly as
+        // they can, an odd count gets its extra one at random (5 -> 3:2 either way). Fewer than 4 closing regions are
+        // all gas (no split worth having). The final region is Gas.
+        public static RegionEnding[] Assign(int[] order, int seed)
+        {
+            int n = 0;
+            foreach (int r in order) n = Math.Max(n, r + 1);
+            var result = new RegionEnding[n];
+            int closing = order.Length - 1;
+            if (closing < 4) return result;
+            var rng = new Random(unchecked(seed * 977 + 41));
+            int bombard = closing / 2 + (closing % 2 == 1 ? rng.Next(2) : 0);
+            var pick = new int[closing];
+            for (int k = 0; k < closing; k++) pick[k] = order[k];
+            for (int k = closing - 1; k > 0; k--) { int j = rng.Next(k + 1); int t = pick[k]; pick[k] = pick[j]; pick[j] = t; }
+            for (int k = 0; k < bombard; k++) result[pick[k]] = RegionEnding.Bombard;
+            return result;
         }
     }
 
@@ -51,7 +78,16 @@ namespace Game.Core
         public int RegionCount => Order.Length;
         public int FinalRegion => Order.Length > 0 ? Order[Order.Length - 1] : -1;
 
-        public PollutionTimeline(PollutionGrid grid, int[] order, PollutionRules rules = null)
+        // ---- Gas level (ADR-484) ----
+        readonly RegionEnding[] _endings;      // by region; missing = Gas
+        readonly float[] _low = new float[256], _top = new float[256], _rise = new float[256];
+        readonly int[] _refuge = new int[256]; // by region: the cell the gas reaches last (-1 = none)
+        public readonly int PoleCell = -1;     // the final region's convergence point: where the old front arrived last
+        public readonly float PoleX, PoleZ;
+        readonly float _finalReach = 1f;       // farthest final-region cell from the pole, metres
+        public readonly float FinalFloodSeconds; // everything is under gas from here on (the match length cap)
+
+        public PollutionTimeline(PollutionGrid grid, int[] order, PollutionRules rules = null, RegionEnding[] endings = null)
         {
             Rules = rules ?? PollutionRules.Current;
             Grid = grid; Order = order;
@@ -60,7 +96,118 @@ namespace Game.Core
             for (int i = 0; i < _closingOf.Length; i++) _closingOf[i] = -1;
             for (int k = 0; k < order.Length; k++) _closingOf[order[k]] = k;
             ArriveMinutes = Flood();
+            _endings = endings ?? new RegionEnding[0];
+            float lastConfirm = ConfirmSeconds.Length > 0 ? ConfirmSeconds[ConfirmSeconds.Length - 1] : 0f;
+            FinalFloodSeconds = Math.Max(lastConfirm + 1f, Rules.FinalFloodMinutes * 60f);
+            // Lowest and highest ground per region, the rise time by closing stage, and the pole.
+            for (int r = 0; r < 256; r++) { _low[r] = float.PositiveInfinity; _top[r] = float.NegativeInfinity; _refuge[r] = -1; }
+            int fin = FinalRegion;
+            float poleArrive = -1f;
+            for (int i = 0; i < grid.Count; i++)
+            {
+                if (grid.IsSea(i)) continue;
+                int r = grid.Region[i];
+                float h = grid.Ground[i];
+                if (h < _low[r]) _low[r] = h;
+                if (h > _top[r]) _top[r] = h;
+                if (r == fin && ArriveMinutes[i] < 1e8f && ArriveMinutes[i] > poleArrive) { poleArrive = ArriveMinutes[i]; PoleCell = i; }
+            }
+            for (int r = 0; r < 256; r++) if (_top[r] > float.NegativeInfinity) _top[r] += Rules.GasTopMargin;
+            for (int k = 0; k < order.Length; k++) _rise[order[k]] = Math.Max(1f, Rules.GasRiseMinutes * 60f * (float)Math.Pow(Rules.GasRiseStageFactor, k));
+            if (PoleCell >= 0)
+            {
+                PoleX = CellX(PoleCell); PoleZ = CellZ(PoleCell);
+                for (int i = 0; i < grid.Count; i++)
+                    if (!grid.IsSea(i) && grid.Region[i] == fin) _finalReach = Math.Max(_finalReach, PoleDistance(CellX(i), CellZ(i)));
+            }
+            // The refuge: the highest ground of a region; in the final region the ground the sloped level reaches last.
+            var best = new float[256];
+            for (int r = 0; r < 256; r++) best[r] = float.NegativeInfinity;
+            for (int i = 0; i < grid.Count; i++)
+            {
+                if (grid.IsSea(i) || grid.River[i]) continue;
+                int r = grid.Region[i];
+                float v = grid.Ground[i] - (r == fin ? FinalSlope * PoleDistance(CellX(i), CellZ(i)) : 0f);
+                if (v > best[r]) { best[r] = v; _refuge[r] = i; }
+            }
         }
+
+        public float CellX(int cell) => Grid.OriginX + (cell % Grid.Width + 0.5f) * Grid.CellMeters;
+        public float CellZ(int cell) => Grid.OriginZ + (cell / Grid.Width + 0.5f) * Grid.CellMeters;
+        float PoleDistance(float x, float z) => (float)Math.Sqrt((x - PoleX) * (x - PoleX) + (z - PoleZ) * (z - PoleZ));
+        // Steep enough that the high ground near the pole is the last dry land, not a far peak (ADR-484 (4)).
+        float FinalSlope { get { int f = FinalRegion; return f < 0 || _top[f] == float.NegativeInfinity ? 0f : (_top[f] - _low[f]) / Math.Max(1f, Math.Min(Rules.FinalSafeRadius, _finalReach)); } }
+
+        public RegionEnding EndingOf(int region) => region >= 0 && region < _endings.Length && region != FinalRegion ? _endings[region] : RegionEnding.Gas;
+
+        // The gas surface of a region now: level at (x, z) = baseY + slope x (distance to the pole). False before its
+        // confirmation, for a bombarded region and for a region that is not closing. Time is clamped at the full level
+        // (the plane a view draws); the damage adds the cap (FinalFloodSeconds) on top.
+        public bool GasPlane(int region, double seconds, out float baseY, out float slope)
+        {
+            baseY = 0f; slope = 0f;
+            int k = ClosingIndexOf(region);
+            if (k < 0 || EndingOf(region) != RegionEnding.Gas || seconds < ConfirmSeconds[k] || _top[region] == float.NegativeInfinity) return false;
+            float low = _low[region], span = _top[region] - low;
+            if (region == FinalRegion)
+            {
+                // level(t, d) = base(t) + slope x d: at the confirmation the farthest lowest ground starts to flood, at the cap the pole's top is reached.
+                double u = Math.Min(1.0, (seconds - ConfirmSeconds[k]) / Math.Max(1.0, FinalFloodSeconds - ConfirmSeconds[k]));
+                slope = FinalSlope;
+                float start = low - slope * _finalReach;
+                baseY = start + (_top[region] - start) * (float)u;
+                return true;
+            }
+            baseY = low + span * (float)Math.Min(1.0, (seconds - ConfirmSeconds[k]) / _rise[region]);
+            return true;
+        }
+
+        // World Y of the gas surface over (x, z): -inf where there is no gas, +inf everywhere gassed from the cap on.
+        public float GasLevelAt(float x, float z, double seconds)
+        {
+            int cell = Grid.CellAt(x, z);
+            if (Grid.IsSea(cell) || !GasPlane(Grid.Region[cell], seconds, out float b, out float s)) return float.NegativeInfinity;
+            if (seconds >= FinalFloodSeconds) return float.PositiveInfinity;
+            return s == 0f ? b : b + s * PoleDistance(x, z);
+        }
+
+        public float GasLevel(int cell, double seconds) => GasLevelAt(CellX(cell), CellZ(cell), seconds);
+
+        // A combatant whose feet are at `feetY` breathes the gas when its level is above feetY + GasBreathHeight.
+        public bool UnderGas(float x, float feetY, float z, double seconds) => GasLevelAt(x, z, seconds) > feetY + Rules.GasBreathHeight;
+
+        // Health per second in the gas: the stage table, in the final region a ramp from FinalDpsStart to FinalDpsEnd.
+        public float GasDps(int region, double seconds)
+        {
+            if (region != FinalRegion) return Rules.DamagePerSecond(Confirmed(seconds));
+            double c = ConfirmAt(region);
+            float u = (float)Math.Max(0.0, Math.Min(1.0, (seconds - c) / Math.Max(1.0, FinalFloodSeconds - c)));
+            return Rules.FinalDpsStart + (Rules.FinalDpsEnd - Rules.FinalDpsStart) * u;
+        }
+
+        // Health per second at this position with no protection / with a gas cover (never in the final region).
+        public float DamagePerSecondAt(float x, float feetY, float z, double seconds)
+        {
+            if (!UnderGas(x, feetY, z, seconds)) return 0f;
+            return GasDps(Grid.Region[Grid.CellAt(x, z)], seconds);
+        }
+
+        public float DamagePerSecondAt(float x, float feetY, float z, double seconds, GasCover cover) =>
+            DamagePerSecondAt(x, feetY, z, seconds) * cover.Multiplier(seconds, Grid.Region[Grid.CellAt(x, z)] == FinalRegion);
+
+        // The gas reaches this spot within `leadSeconds` (a bombarded region: once it is confirmed). Bots leave such places.
+        public bool Doomed(float x, float feetY, float z, double seconds, float leadSeconds)
+        {
+            int cell = Grid.CellAt(x, z);
+            if (Grid.IsSea(cell)) return false;
+            int r = Grid.Region[cell];
+            if (ClosingIndexOf(r) < 0) return false;
+            if (EndingOf(r) == RegionEnding.Bombard) return seconds + leadSeconds >= ConfirmAt(r);
+            return UnderGas(x, feetY, z, seconds + leadSeconds);
+        }
+
+        // The ground of a region the gas reaches last, -1 when it has none.
+        public int RefugeCell(int region) => region >= 0 && region < 256 ? _refuge[region] : -1;
 
         // ---- Region level (what the server replicates) ----
 
@@ -98,15 +245,16 @@ namespace Game.Core
 
         // ---- Cell level ----
 
-        public bool Contaminated(int cell, double seconds) => ArriveMinutes[cell] * 60.0 <= seconds;
+        // The ground of this cell is under the gas (the map shades it).
+        public bool Contaminated(int cell, double seconds) => GasLevel(cell, seconds) > Grid.Ground[cell];
 
-        // Health per second a combatant on this cell loses with no protection.
-        public float DamagePerSecond(int cell, double seconds) =>
-            Contaminated(cell, seconds) ? Rules.DamagePerSecond(Confirmed(seconds)) : 0f;
+        // Health per second a combatant standing on the ground of this cell loses with no protection / with a cover.
+        public float DamagePerSecond(int cell, double seconds) => DamagePerSecondAt(CellX(cell), Grid.Ground[cell], CellZ(cell), seconds);
 
-        // Same, with a gas cover (never in the final region).
-        public float DamagePerSecond(int cell, double seconds, GasCover cover) =>
-            DamagePerSecond(cell, seconds) * cover.Multiplier(seconds, Grid.Region[cell] == FinalRegion);
+        public float DamagePerSecond(int cell, double seconds, GasCover cover) => DamagePerSecondAt(CellX(cell), Grid.Ground[cell], CellZ(cell), seconds, cover);
+
+        // ---- The old inward front (ADR-169). Since ADR-484 it only finds the final region's pole and feeds the
+        // simulator parity tests; the gas level above decides the damage. ----
 
         // The match ends when the land the front has not reached falls to this area; the match length in minutes.
         public float EndMinutes(float endAreaKm2 = 0.03f)

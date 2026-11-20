@@ -202,17 +202,17 @@ namespace Game.Tests
         }
 
         [Test]
-        public void Timeline_DamageFollowsTheFront_AndTheStageTable()
+        public void Timeline_DamageFollowsTheGasLevel_AndTheStageTable()
         {
+            // Flat ground at 0: R0's gas rises 0 -> 5 m over 3 min from 4:00, a standing body breathes it above 1.5 m (at 4:54).
             var g = Block(20, 11, 10);
             var tl = Flood(g);
             int coast = 1 * 20 + 2, inland = 5 * 20 + 5;
             Assert.AreEqual(0f, tl.DamagePerSecond(coast, 239f));
-            Assert.AreEqual(2f, tl.DamagePerSecond(coast, 241f));
-            Assert.AreEqual(0f, tl.DamagePerSecond(inland, 241f), "the front has not got there yet");
-            double later = tl.ArriveMinutes[inland] * 60.0 + 1;
-            Assert.AreEqual(later >= 480 ? 3.2f : 2f, tl.DamagePerSecond(inland, later));
-            Assert.AreEqual(3.2f, tl.DamagePerSecond(coast, 500f), "stage rises everywhere the front has been");
+            Assert.AreEqual(0f, tl.DamagePerSecond(coast, 290f), "the level is still below the breathing height");
+            Assert.AreEqual(2f, tl.DamagePerSecond(coast, 300f));
+            Assert.AreEqual(2f, tl.DamagePerSecond(inland, 300f), "a flat region floods all at once");
+            Assert.AreEqual(3.2f, tl.DamagePerSecond(coast, 500f), "stage rises everywhere under the gas");
         }
 
         [Test]
@@ -226,9 +226,10 @@ namespace Game.Tests
             var filter = GasCover.Filter(t, r);
             Assert.AreEqual(3.2f * 0.5f, tl.DamagePerSecond(inR0, t + 10, filter), 1e-4f);
             Assert.AreEqual(3.2f, tl.DamagePerSecond(inR0, t + 61, filter), 1e-4f, "cover over");
-            double late = tl.ArriveMinutes[inFinal] * 60.0 + 1;
+            double late = 1400; // final level near its top everywhere
             var cover = GasCover.Filter(late, r);
-            Assert.AreEqual(tl.DamagePerSecond(inFinal, late), tl.DamagePerSecond(inFinal, late + 1, cover) * 1f, 1e-4f, "no effect in the final region");
+            Assert.Greater(tl.DamagePerSecond(inFinal, late), 0f);
+            Assert.AreEqual(tl.DamagePerSecond(inFinal, late), tl.DamagePerSecond(inFinal, late + 1, cover) * 1f, 0.05f, "no effect in the final region");
             var both = GasCover.Filter(t, r).With(GasCover.Antidote(t, r), t);
             Assert.AreEqual(r.AntidoteFactor, both.Factor);
             var after = both.With(GasCover.Filter(t + 20, r), t + 20);

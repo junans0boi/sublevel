@@ -24,6 +24,11 @@ namespace Game.Core
             return secondsToConfirm <= MinimumWalkSeconds || sinceWarning >= ReactionSeconds(level, botSeed);
         }
 
+        // Where a bot with no open region left to walk to waits out the gas (ADR-484): the final region's high ground near
+        // the pole once it is known (or the bot is in it), else the highest ground of its own gas region.
+        public static int RefugeRegion(PollutionTimeline tl, int own, bool finalKnown) =>
+            finalKnown || own == tl.FinalRegion || own < 0 || tl.EndingOf(own) == RegionEnding.Bombard ? tl.FinalRegion : own;
+
         // Chance that a bot with a key and a warning on its region uses the key (S8-A9 KeyUseChance; the dial that tunes the key
         // dropout toward the simulation's 25-28%). Fixed per bot.
         public static float KeyUseChance(BotDifficulty level) => level == BotDifficulty.Easy ? 0.5f : level == BotDifficulty.Hard ? 1f : 0.8f;

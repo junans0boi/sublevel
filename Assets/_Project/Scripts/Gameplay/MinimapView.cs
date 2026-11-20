@@ -310,7 +310,7 @@ namespace Game.Gameplay
             _placedAt = new Vector3(float.NaN, 0f, 0f); // place it
             for (int i = 0; i < _nameText.Count; i++)
             {
-                string tag = Minimap.ZoneTag(_zoneShown[i]);
+                string tag = Minimap.ZoneTag(_zoneShown[i], director != null ? director.EndingOf(i) : RegionEnding.Gas);
                 string name = _world.Regions[i].Name ?? "";
                 _nameText[i].text = tag.Length == 0 ? name : name + "\n<size=14><b>" + tag + "</b></size>";
                 var zc = Minimap.ZoneColour(_zoneShown[i]);
