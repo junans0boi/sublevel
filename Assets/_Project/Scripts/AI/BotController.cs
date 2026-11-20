@@ -1231,7 +1231,8 @@ namespace Game.AI
             var off = Quaternion.Euler(Mathf.Sin((float)angle) * radius, Mathf.Cos((float)angle) * radius, 0f);
             if (!_self.ServerFire(Quaternion.LookRotation(to / distance) * off * Vector3.forward, distance)) return;
             _lastAttackAt = now;
-            if (!weapon.Auto) _nextTrigger = now + Mathf.Max(weapon.FireInterval, _rules.SemiAutoInterval);
+            // A bolt action waits out its bolt as well (ADR-488; the server would refuse the shot anyway).
+            if (!weapon.Auto) _nextTrigger = now + Mathf.Max((float)_self.FireInterval(weapon), _rules.SemiAutoInterval);
             BotNoise.Emit(eye.x, eye.y, eye.z, _self.ShotHearingRadius(_rules.GunshotHearingRadius), _self.ObjectId, NoiseKind.Gunshot);
         }
 
