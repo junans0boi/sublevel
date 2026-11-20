@@ -24,6 +24,7 @@ namespace Game.Core
 
         public int RegionCount => Timeline.RegionCount;
         public int FinalRegion => Timeline.FinalRegion;
+        public RegionEnding EndingOf(int region) => Timeline.EndingOf(region); // ADR-484
         public PollutionSnapshot Snapshot => new PollutionSnapshot { Seed = Seed, Order = (int[])Timeline.Order.Clone(), GridHash = GridHash };
 
         public PollutionMatch(PollutionGrid grid, IReadOnlyList<int[]> adjacency, int regionCount, int seed, PollutionRules rules = null)

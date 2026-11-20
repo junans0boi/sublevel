@@ -83,6 +83,7 @@ namespace Game.Gameplay
         Vector3[] _puffOffset;
         Vector3[] _blastCentre;
         float[] _blastStart;
+        float[] _blastScale;
         bool[] _blastOn;
         int _nextBlast;
 
@@ -185,6 +186,7 @@ namespace Game.Gameplay
             _puffOffset = new Vector3[BlastPool * PuffsPerBlast];
             _blastCentre = new Vector3[BlastPool];
             _blastStart = new float[BlastPool];
+            _blastScale = new float[BlastPool];
             _blastOn = new bool[BlastPool];
             for (int i = 0; i < BlastPool; i++)
             {
@@ -394,7 +396,10 @@ namespace Game.Gameplay
 
         // ---- Everyone: the blast ----
 
-        void ShowBlast(Vector3 centre, bool flash = false)
+        // A bombardment strike (ADR-484) looks and sounds like a grenade blast, shown by the local player's view.
+        public void ShowBombBlast(Vector3 centre, float scale) => ShowBlast(centre, false, scale);
+
+        void ShowBlast(Vector3 centre, bool flash = false, float scale = 1f)
         {
             LastBlastCentre = centre;
             BlastsShown++;
@@ -411,6 +416,7 @@ namespace Game.Gameplay
             _nextBlast = (_nextBlast + 1) % BlastPool;
             _blastCentre[i] = centre + Vector3.up * BlastLift;
             _blastStart[i] = Time.time;
+            _blastScale[i] = scale;
             _blastOn[i] = true;
             _flash[i].enabled = true;
             _light[i].enabled = true;
@@ -420,7 +426,7 @@ namespace Game.Gameplay
             {
                 int index = i * PuffsPerBlast + p;
                 // A different cloud every time; never below the grenade, where the floor usually is.
-                var offset = Random.insideUnitSphere * PuffSpread;
+                var offset = Random.insideUnitSphere * (PuffSpread * scale);
                 offset.y = Mathf.Abs(offset.y);
                 _puffOffset[index] = offset;
                 _puffs[index].enabled = !flash && (GameSettings.HighEffects || p < LowEffectsPuffs);
@@ -590,7 +596,7 @@ namespace Game.Gameplay
             {
                 // A different turn of the burst each time, so two blasts never look the same.
                 _flash[i].transform.rotation = rotation * Quaternion.Euler(0f, 0f, Mathf.Repeat(_blastStart[i] * 997f, 360f));
-                _flash[i].transform.localScale = Vector3.one * (FlashSize * Mathf.Lerp(0.5f, 1f, age / FlashSeconds));
+                _flash[i].transform.localScale = Vector3.one * (FlashSize * _blastScale[i] * Mathf.Lerp(0.5f, 1f, age / FlashSeconds));
             }
             else if (_flash[i].enabled) _flash[i].enabled = false;
 
@@ -599,7 +605,7 @@ namespace Game.Gameplay
 
             float k = age / SmokeSeconds;
             // Out fast, then slowly on; fading all the way.
-            float size = PuffSize * Mathf.Lerp(1f, PuffGrowth, 1f - (1f - k) * (1f - k));
+            float size = PuffSize * _blastScale[i] * Mathf.Lerp(1f, PuffGrowth, 1f - (1f - k) * (1f - k));
             var color = _smokeColor;
             color.a *= 1f - k;
             _block.SetColor(BaseColorId, color);
