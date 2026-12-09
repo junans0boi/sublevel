@@ -63,6 +63,9 @@ namespace Game.Core
         // ShellReloadSeconds > 0: loads one round per that many seconds instead, and a shot stops it (ADR-089).
         public float EmptyReloadTime;
         public float ShellReloadSeconds;
+        // > 0: a bolt action (ADR-488). After every shot the bolt is worked open and shut over this many seconds and the
+        // weapon fires again only when it is shut (and FireInterval has passed). BoltMotion has the timeline.
+        public float BoltCycleSeconds;
         // The aim and stance factors never narrow the cone below this share of SpreadDeg (shotgun pellets).
         public float MinSpreadFactor;
         // Damage multipliers by where the hit lands (ADR-053).
@@ -84,6 +87,7 @@ namespace Game.Core
 
         public bool IsMelee => Category == WeaponCategory.Melee;
         public bool ReloadsByShell => ShellReloadSeconds > 0f;
+        public bool IsBoltAction => BoltCycleSeconds > 0f;
         // Reload seconds from a magazine holding `mag` rounds (the whole reload, or one round for shell loading).
         public float ReloadSeconds(int mag) => ReloadsByShell ? ShellReloadSeconds : mag <= 0 && EmptyReloadTime > 0f ? EmptyReloadTime : ReloadTime;
     }

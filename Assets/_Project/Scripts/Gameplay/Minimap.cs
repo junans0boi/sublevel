@@ -102,6 +102,18 @@ namespace Game.Gameplay
         public static readonly Color32 FrontTexel = new Color32(255, 70, 30, 255);
 
         // Short tag under a region's name on the minimap; "" while it is safe.
+        // ADR-484: from the warning on the map names how the region ends — 오염 (rising gas) or 폐쇄 (bombardment).
+        public static string ZoneTag(ZoneState state, RegionEnding ending)
+        {
+            string word = ending == RegionEnding.Bombard ? "폐쇄" : "오염";
+            switch (state)
+            {
+                case ZoneState.Warning: return word + " 예정";
+                case ZoneState.Closed: return word;
+                default: return "";
+            }
+        }
+
         public static string ZoneTag(ZoneState state)
         {
             switch (state)

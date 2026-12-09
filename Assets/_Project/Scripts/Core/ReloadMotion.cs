@@ -12,6 +12,7 @@ namespace Game.Core
         public float Down, PitchDeg, RollDeg;      // the whole weapon: lowered (m), muzzle down (deg), top rolled right (deg)
         public float LeftA, LeftU, LeftC, LeftBlend; // the left hand's spot and how far it leaves its normal hold (0..1)
         public bool MagInHand;                     // a magazine (or a shell) is in the left hand
+        public float RightBlend;                   // first person: the right hand off the grip to the bolt handle (BoltMotion)
     }
 
     public static class ReloadMotion

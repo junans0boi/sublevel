@@ -181,6 +181,24 @@ namespace Game.Net
             }
         }
 
+        static readonly Collider[] Overlaps = new Collider[64];
+
+        // Server: every pane within `meters` of the vertical line through `at` (+-`vertical`) breaks (bombardment, ADR-484).
+        public static int ServerBreakWithin(Vector3 at, float meters, float vertical, int sourceId)
+        {
+            if (GlassPane.All.Count == 0) return 0;
+            int n = Physics.OverlapCapsuleNonAlloc(at + Vector3.up * vertical, at - Vector3.up * vertical, meters, Overlaps, GlassPane.LayerMask, QueryTriggerInteraction.Collide);
+            int broken = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var pane = Overlaps[i].GetComponentInParent<GlassPane>();
+                if (pane == null || pane.Broken) continue;
+                ServerBreak(pane, sourceId);
+                broken++;
+            }
+            return broken;
+        }
+
         void OnClientLoaded(NetworkConnection connection, bool asServer)
         {
             if (!asServer || !ServerActive || !connection.IsAuthenticated) return;

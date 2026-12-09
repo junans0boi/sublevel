@@ -16,6 +16,7 @@ namespace Game.Core
         float SlopeDegAt(float x, float z);  // degrees, 0 on rivers
         byte RoadAt(float x, float z);       // 0 none, 1 unpaved, 2 paved or bridge
         bool RiverAt(float x, float z);
+        float HeightAt(float x, float z);    // ground height, world Y (ADR-484 gas level)
     }
 
     // Terrain -> PollutionGrid, region adjacency, and a hash two machines can compare (s6 spec 6: float determinism).
@@ -37,6 +38,7 @@ namespace Game.Core
                     g.River[i] = t.RiverAt(wx, wz);
                     g.SlopeDeg[i] = g.River[i] ? 0f : Math.Max(0f, t.SlopeDegAt(wx, wz));
                     g.Road[i] = (byte)Math.Min(2, (int)t.RoadAt(wx, wz));
+                    g.Ground[i] = t.HeightAt(wx, wz);
                 }
             return g;
         }
@@ -82,6 +84,9 @@ namespace Game.Core
             {
                 uint h = 2166136261u;
                 for (int k = 0; k < tl.Order.Length; k++) h = (h ^ (uint)tl.Order[k]) * 16777619u;
+                for (int k = 0; k < tl.Order.Length; k++) h = (h ^ (uint)tl.EndingOf(tl.Order[k])) * 16777619u;
+                var hg = tl.Grid.Ground;
+                for (int i = 0; i < hg.Length; i++) h = (h ^ (uint)(int)Math.Round(hg[i] * 10f)) * 16777619u; // decimetres
                 var a = tl.ArriveMinutes;
                 for (int i = 0; i < a.Length; i++)
                 {

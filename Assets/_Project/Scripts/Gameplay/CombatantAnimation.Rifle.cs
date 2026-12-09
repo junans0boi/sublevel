@@ -313,11 +313,14 @@ namespace Game.Gameplay
         }
 
         // The reload or draw pose for this frame (identity when neither is on).
+        BoltFx _bolt;
         ActionPose CurrentAction()
         {
             ActionPose a = default;
+            if (_bolt == null) _bolt = GetComponent<BoltFx>();
             if (ReloadProgress >= 0f)
                 a = ReloadMotion.Reload(_reloadKind == ReloadKind.Shell ? Mathf.Clamp01(Mathf.Min(1f, (Time.time - _reloadStart) / 0.3f)) : ReloadProgress, _reloadKind, Time.time - _reloadStart);
+            else if (_bolt != null && _bolt.Progress >= 0f) a = BoltMotion.Pose(_bolt.Progress); // ADR-488
             else if (HolsterProgress < 1f) a = ReloadMotion.Draw(1f - HolsterProgress);
             else if (DrawProgress < 1f) a = ReloadMotion.Draw(DrawProgress);
             else if (InspectProgress >= 0f) a = ReloadMotion.Inspect(InspectProgress);

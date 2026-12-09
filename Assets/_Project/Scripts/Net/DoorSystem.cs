@@ -264,6 +264,24 @@ namespace Game.Net
             return false;
         }
 
+        // Server: every standing door within `meters` (flat) and `vertical` (height) of `at` breaks (bombardment, ADR-484).
+        public static int ServerBreakWithin(Vector3 at, float meters, float vertical, int sourceId = -1)
+        {
+            var self = Instance;
+            if (self == null || self._doors.Count == 0) return 0;
+            self.EnsureGrid();
+            self._grid.Query(at.x, at.z, meters, self._near);
+            int broken = 0;
+            for (int n = 0; n < self._near.Count; n++)
+            {
+                var door = self._doors[self._near[n]];
+                var p = door.transform.position;
+                if (Mathf.Abs(p.y - at.y) > vertical || new Vector2(p.x - at.x, p.z - at.z).sqrMagnitude > meters * meters) continue;
+                if (ServerDamage(door, door.Hp + 1f, sourceId)) broken++;
+            }
+            return broken;
+        }
+
         // Client: my car hit door `door` at this closing speed; the server decides. (The server's own car calls ServerDamage.)
         public static void ClientRam(Door door, float speed)
         {

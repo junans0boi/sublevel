@@ -44,6 +44,17 @@ namespace Game.Gameplay
 
         public static int LiveMarks => _runner != null ? _runner.Marks.Live : 0;
         public static int LiveBlood => _runner != null ? _runner.Blood.Live : 0;
+        public static int LiveCraters => _runner != null ? _runner.Craters.Live : 0;
+        public static Material GlowSource => _glowSource;
+
+        // A bombardment crater (ADR-484): a big dark scorch, its own batch so bullet holes do not push it out.
+        public static bool Crater(Vector3 point, Vector3 normal, float size)
+        {
+            var r = Runner;
+            if (r == null) return false;
+            r.Craters.Add(point, normal, Vector3.zero, size, ImpactFxTextures.CellDirt, new Color(0.35f, 0.3f, 0.27f, 1f), 0.03f);
+            return true;
+        }
 
         // A bullet hole (#198): its own picture per surface. False when the surface keeps no mark.
         public static bool Mark(Vector3 point, Vector3 normal, BulletSurface surface, in ImpactLook look)
@@ -302,13 +313,14 @@ namespace Game.Gameplay
     // Owns the decal batches and the particle systems, and ticks the fades.
     public sealed class ImpactFxRunner : MonoBehaviour
     {
-        public DecalBatch Marks, Blood;
+        public DecalBatch Marks, Blood, Craters;
         public ParticleSystem Drops, Chunks, Sparks;
 
         public void Build(Material dust, Material glow)
         {
             Marks = new DecalBatch("BulletMarks", ImpactFx.MarkCapacity, 45f, 6f, transform, ImpactFxTextures.DecalMaterial(dust));
             Blood = new DecalBatch("BloodStains", ImpactFx.BloodCapacity, 40f, 8f, transform, ImpactFxTextures.DecalMaterial(dust));
+            Craters = new DecalBatch("Craters", 48, 240f, 30f, transform, ImpactFxTextures.DecalMaterial(dust));
             Drops = NewSystem("Drops", ImpactFxTextures.DotMaterial(dust), ImpactFx.DropMax, 1f, false);
             Chunks = NewSystem("Chunks", ImpactFxTextures.ChunkMaterial(dust), ImpactFx.ChunkMax, 1f, false);
             Sparks = NewSystem("Sparks", ImpactFxTextures.SparkMaterial(glow), ImpactFx.SparkMax, 0.7f, true);
@@ -370,12 +382,14 @@ namespace Game.Gameplay
             float now = Time.time;
             Marks.Tick(now);
             Blood.Tick(now);
+            Craters.Tick(now);
         }
 
         void OnDestroy()
         {
             Marks?.Destroy();
             Blood?.Destroy();
+            Craters?.Destroy();
         }
     }
 }

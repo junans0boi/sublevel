@@ -93,6 +93,7 @@ namespace Game.Gameplay
             if (GetComponent<ArmorVisual>() == null) gameObject.AddComponent<ArmorVisual>(); // #179: worn helmet and vest
             if (GetComponent<AttachmentVisual>() == null) gameObject.AddComponent<AttachmentVisual>(); // ADR-120
             if (GetComponent<CasingFx>() == null) gameObject.AddComponent<CasingFx>(); // #199: spent cases
+            if (GetComponent<BoltFx>() == null) gameObject.AddComponent<BoltFx>(); // ADR-488: bolt cycle
 
             _flashRenderer = NewRenderer("MuzzleFlash", transform, CombatFxMeshes.MuzzleFlash, _glowMaterial);
             _flash = _flashRenderer.transform;

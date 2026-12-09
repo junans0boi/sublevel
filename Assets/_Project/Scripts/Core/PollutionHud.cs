@@ -15,6 +15,9 @@ namespace Game.Core
         public float CoverSeconds;       // gas cover left, 0 = none
         public bool CoverIsAntidote;
         public bool CoverUseless;        // in the final region the cover does nothing
+        public RegionEnding BannerEnding; // gas (오염) or bombardment (폐쇄) for the announced region (ADR-484)
+        public bool HasGasLevel;         // the player's region has a gas surface now
+        public float GasMarginMeters;    // breathing height minus the gas level: positive = above the gas (safe)
     }
 
     // Same ordering as the UI track's HazardWarn (ui_HUD_SLOT.md): None / Warning / Imminent / Sealed.
@@ -37,7 +40,7 @@ namespace Game.Core
         public static PollutionChipFlag ChipFlag(ChipTeamStatus s) =>
             s.Carried + s.Stored > 0 ? PollutionChipFlag.Held : PollutionChipFlag.None;
 
-        public static PollutionHudModel Build(PollutionMatch m, double now, float x, float z, PollutionExposure exposure)
+        public static PollutionHudModel Build(PollutionMatch m, double now, float x, float feetY, float z, PollutionExposure exposure)
         {
             var tl = m.Timeline;
             var hud = new PollutionHudModel { Confirmed = tl.Confirmed(now), BannerRegion = -1 };
@@ -48,13 +51,19 @@ namespace Game.Core
                 double left = tl.ConfirmAt(r) - now;
                 if (left < best) { best = left; hud.BannerRegion = r; }
             }
-            if (hud.BannerRegion >= 0) { hud.BannerVisible = true; hud.BannerSeconds = (float)best; }
+            if (hud.BannerRegion >= 0) { hud.BannerVisible = true; hud.BannerSeconds = (float)best; hud.BannerEnding = tl.EndingOf(hud.BannerRegion); }
             int cell = m.CellAt(x, z);
-            if (!tl.Grid.IsSea(cell) && tl.Contaminated(cell, now))
+            float level = tl.GasLevelAt(x, z, now);
+            if (level > float.NegativeInfinity)
+            {
+                hud.HasGasLevel = true;
+                hud.GasMarginMeters = level == float.PositiveInfinity ? -999f : feetY + m.Rules.GasBreathHeight - level;
+            }
+            if (!tl.Grid.IsSea(cell) && tl.UnderGas(x, feetY, z, now))
             {
                 hud.InGas = true;
-                float raw = tl.DamagePerSecond(cell, now);
-                hud.Dps = exposure == null ? raw : tl.DamagePerSecond(cell, now, exposure.Cover);
+                float raw = tl.DamagePerSecondAt(x, feetY, z, now);
+                hud.Dps = exposure == null ? raw : tl.DamagePerSecondAt(x, feetY, z, now, exposure.Cover);
                 float top = m.Rules.Dps[m.Rules.Dps.Length - 1];
                 hud.Vignette01 = Math.Max(0f, Math.Min(1f, raw / Math.Max(1f, top)));
                 hud.CoverUseless = tl.Grid.Region[cell] == tl.FinalRegion && exposure != null && exposure.CoverLeft(now) > 0f;
@@ -96,6 +105,18 @@ namespace Game.Core
             return line;
         }
 
+        // "가스 수위 +3m 위" (above, safe) / "가스 수위 2m 아래" (in it), "" where the region has no gas surface.
+        public static string LevelLine(PollutionHudModel h)
+        {
+            if (!h.HasGasLevel) return string.Empty;
+            int m = (int)Math.Round(Math.Abs(h.GasMarginMeters));
+            if (h.GasMarginMeters <= -999f) return "가스 수위 — 전역 잠김";
+            return h.GasMarginMeters >= 0f ? "가스 수위 +" + m + "m 위" : "가스 수위 " + m + "m 아래";
+        }
+
+        // 오염 = rising gas, 폐쇄 = bombardment (ADR-484).
+        public static string EndingWord(RegionEnding e) => e == RegionEnding.Bombard ? "폐쇄" : "오염";
+
         // What the key prompt says at a station ("" = nothing): insert, close the doors, pick the destination.
         // `ridesLeft`: key rides the team still has (ADR-360); 0 = used up, the key cannot start a ride.
         public static string KeyPrompt(KeyPhase phase, bool isHolder, int keys, float secondsLeft, int ridesLeft = int.MaxValue)
@@ -118,6 +139,6 @@ namespace Game.Core
 
         // "오염 경보 · 청람읍권 1:45 후 확정" (the name comes from the map's region list).
         public static string BannerText(PollutionHudModel h, string regionName) =>
-            h.BannerVisible ? "오염 경보 · " + regionName + " " + Clock(h.BannerSeconds) + " 후 확정" : string.Empty;
+            h.BannerVisible ? EndingWord(h.BannerEnding) + " 경보 · " + regionName + " " + Clock(h.BannerSeconds) + " 후 확정" : string.Empty;
     }
 }

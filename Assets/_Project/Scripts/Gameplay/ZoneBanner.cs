@@ -136,7 +136,7 @@ namespace Game.Gameplay
                     break;
                 case ZoneState.Closed:
                     Play(_lockdownClip);
-                    Say(name + " 지역 오염 확정", UiKit.Danger, MessageSeconds);
+                    Say(name + " 지역 " + PollutionHud.EndingWord(_director.EndingOf(region)) + " 확정", UiKit.Danger, MessageSeconds);
                     break;
             }
         }
@@ -250,7 +250,9 @@ namespace Game.Gameplay
                 {
                     int seconds = Mathf.CeilToInt(least);
                     key = 100000 + warned * 1000 + Mathf.Min(seconds, 999);
-                    if (key != _shownKey) text = _director.RegionNameOf(warned) + " 지역 오염 경보 — " + seconds + "초 (확정 후 초당 " + DpsText(PollutionRules.Current.DamagePerSecond(_director.Match.Timeline.Confirmed(_director.Now) + 1)) + ")";
+                    if (key != _shownKey) text = _director.EndingOf(warned) == RegionEnding.Bombard
+                        ? _director.RegionNameOf(warned) + " 지역 폐쇄 경보 — " + seconds + "초 후 폭격"
+                        : _director.RegionNameOf(warned) + " 지역 오염 경보 — " + seconds + "초 후 가스 상승 (초당 " + DpsText(PollutionRules.Current.DamagePerSecond(_director.Match.Timeline.Confirmed(_director.Now) + 1)) + ")";
                     else text = _text;
                     colour = UiKit.Accent;
                 }

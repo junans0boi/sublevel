@@ -304,6 +304,7 @@ namespace Game.Gameplay
                 yield break;
             }
             if (!fpOnly) yield return AllThirdPerson(me, pc, home, run, room, user);
+            if (Want("L_bolt")) yield return BoltShots(me, pc, home, run);
             if (Want("K")) yield return FirstPersonOnly(me, pc, home, run, room);
             _watch = Watch.Game;
             PoseShotsDone = true;
@@ -332,6 +333,53 @@ namespace Game.Gameplay
                 _frame.AimHeld = false;
                 yield return Views($"T_idle_{tag}", false, Watch.Side);
             }
+        }
+
+        // L. the bolt cycle of the Sentinel (ADR-488): one shot, then frames through the cycle, close on the port from
+        // the right and through the eyes, slowed down; then an empty magazine loaded again (sounds counted in the log).
+        IEnumerator BoltShots(Combatant me, PlayerController pc, Vector3 home, Vector3 run)
+        {
+            const int id = 5;
+            var w = GameData.Weapons.Find(id);
+            yield return Equip(me, id);
+            pc.Teleport(home); pc.LookAt(home + run * 10f + Vector3.up * 1.6f);
+            yield return new WaitForSeconds(0.5f);
+            var bolt = me.GetComponent<BoltFx>();
+            var cases = me.GetComponent<CasingFx>();
+            var audio = me.GetComponent<CombatantAudio>();
+            var shares = new[] { 0.05f, 0.25f, BoltMotion.OpenAt + 0.02f, 0.55f, BoltMotion.CloseAt + 0.02f, 0.95f };
+            foreach (var (mode, tag) in new[] { (ViewMode.ThirdPerson, "tp"), (ViewMode.FirstPerson, "fp") })
+            {
+                yield return ToView(pc, mode);
+                yield return new WaitForSeconds(1.6f);
+                int ejected = cases.Ejected;
+                Time.timeScale = 0.2f;
+                float t0 = Time.time;
+                StartCoroutine(Shoot(0.02f));
+                int n = 0;
+                foreach (var share in shares)
+                {
+                    while (Time.time - t0 < share * w.BoltCycleSeconds) yield return null;
+                    _watch = mode == ViewMode.ThirdPerson ? Watch.Port : Watch.Game;
+                    Debug.Log($"[FeelCapture] L_bolt {tag} share {share:F2} progress {bolt.Progress:F2} travel {BoltMotion.Travel(bolt.Progress):F2} lift {BoltMotion.Lift(bolt.Progress):F2} opens {bolt.Opens} closes {bolt.Closes} cases +{cases.Ejected - ejected}");
+                    yield return VShot($"L_bolt_{tag}_{n++}_s{Mathf.RoundToInt(share * 100):000}");
+                }
+                _watch = Watch.Game;
+                Time.timeScale = 1f;
+            }
+            yield return ToView(pc, ViewMode.ThirdPerson);
+            // Empty the magazine (each shot waits out the cycle), then load it again.
+            while (me.ActiveMag > 0) { yield return Shoot(0.05f); yield return new WaitForSeconds(w.FireInterval + 0.1f); }
+            int sounds = audio != null ? audio.BoltSoundsPlayed : 0, closes = bolt.Closes;
+            _frame.Reload = true;
+            float by = Time.realtimeSinceStartup + 2f;
+            while (!me.Reloading.Value && Time.realtimeSinceStartup < by) yield return null;
+            _frame.Reload = false;
+            yield return new WaitForSeconds(0.3f);
+            yield return VShot("L_bolt_reload_open");
+            by = Time.realtimeSinceStartup + 8f;
+            while (me.Reloading.Value && Time.realtimeSinceStartup < by) yield return null;
+            Debug.Log($"[FeelCapture] L_bolt reload: mag {me.ActiveMag} bolt sounds +{(audio != null ? audio.BoltSoundsPlayed - sounds : -1)} closes +{bolt.Closes - closes}");
         }
 
         // K. first person for good (no view toggling): ADS per weapon, run, reload, swap, heal, throw.

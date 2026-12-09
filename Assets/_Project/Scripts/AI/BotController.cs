@@ -719,6 +719,7 @@ namespace Game.AI
                 goalTarget = _enemy.transform.position;
                 urgent = true;
             }
+            BombardGoal(at, zones, ref goalTarget, ref urgent);
             // A noise it is going to comes before the final-region gather (ADR-312): only a roaming bot is pulled by a non-urgent zone goal.
             bool zoneMove = _goal != RegionGoal.None && (urgent || (!_percept.FarmActive && !_percept.CorpseActive && intent.State == BotState.Roam));
             if (!zoneMove) _goal = RegionGoal.None;
@@ -872,8 +873,8 @@ namespace Game.AI
                 }
                 // The border need not run exactly through the pass: once at the point beyond it while still counted
                 // in the closing region, keep on toward the middle of the region beyond.
-                if (Flat(target - at) < EscapeOnwardMeters) _escapeOnward = true;
-                if (_escapeOnward) target = zones.RegionCentre(toRegion);
+                if (toRegion >= 0 && Flat(target - at) < EscapeOnwardMeters) _escapeOnward = true;
+                if (_escapeOnward && toRegion >= 0) target = zones.RegionCentre(toRegion);
                 return RegionGoal.Escape;
             }
             // A player learns the final region only when enough regions are warned or lost (M7); the bot reads the same map.
@@ -881,13 +882,49 @@ namespace Game.AI
             if (final < 0) return RegionGoal.None;
             if (zones.RegionIndexAt(at) != final)
             {
-                target = zones.RegionCentre(final);
+                // The high ground near the pole: the last of the final region the sloped gas reaches (ADR-484).
+                if (!zones.TryRefuge(final, out target)) target = zones.RegionCentre(final);
                 return RegionGoal.ToFinalRegion;
             }
             // Only the final region is left: nobody may hide until the end, the bots go looking for each other.
             if (zones.OnlyFinalRegionLeft && TryNearestEnemy(at, out target)) return RegionGoal.Hunt;
             return RegionGoal.None;
         }
+
+        // Bombardment (ADR-484 (5)): out from under a live marker first, and out of a bombarded region toward an open one.
+        void BombardGoal(Vector3 at, PollutionDirector zones, ref Vector3 target, ref bool urgent)
+        {
+            var bombs = BombardSystem.Instance;
+            if (bombs == null) return;
+            var r = bombs.Rules;
+            float radius = r.ZeroMeters + r.BotDodgeMargin;
+            if (bombs.LiveStrikes > 0 && bombs.LiveStrikeNear(at, radius, out var strike))
+            {
+                BombardRules.DodgeTarget(at.x, at.z, strike.x, strike.z, radius, out float x, out float z);
+                _goal = RegionGoal.Escape;
+                target = new Vector3(x, at.y, z);
+                urgent = true;
+                BombardDodges++;
+                return;
+            }
+            if (zones == null || _goal == RegionGoal.Escape || _goal == RegionGoal.Elevator) return;
+            int own = zones.RegionIndexAt(at);
+            if (own < 0 || !bombs.Bombarding(own)) return;
+            float best = float.MaxValue;
+            bool found = false;
+            for (int i = 0; i < zones.RegionCount; i++)
+            {
+                if (i == own || bombs.Bombarding(i) || zones.StateOf(i) == ZoneState.Closed) continue;
+                var c = zones.RegionCentre(i);
+                float d = Flat(c - at);
+                if (d < best) { best = d; target = c; found = true; }
+            }
+            if (!found) return;
+            _goal = RegionGoal.Escape;
+            urgent = true;
+        }
+
+        public static int BombardDodges;
 
         // ---- Key elevator (ADR-246): walk to a station of the region, insert the key, wait for company, pick a destination ----
         public static int KeyInsertOk, KeyInsertFail, KeyRides;   // statistics for the success rate
@@ -1248,7 +1285,8 @@ namespace Game.AI
             var off = Quaternion.Euler(Mathf.Sin((float)angle) * radius, Mathf.Cos((float)angle) * radius, 0f);
             if (!_self.ServerFire(Quaternion.LookRotation(to / distance) * off * Vector3.forward, distance)) return;
             _lastAttackAt = now;
-            if (!weapon.Auto) _nextTrigger = now + Mathf.Max(weapon.FireInterval, _rules.SemiAutoInterval);
+            // A bolt action waits out its bolt as well (ADR-488; the server would refuse the shot anyway).
+            if (!weapon.Auto) _nextTrigger = now + Mathf.Max((float)_self.FireInterval(weapon), _rules.SemiAutoInterval);
             BotNoise.Emit(eye.x, eye.y, eye.z, _self.ShotHearingRadius(_rules.GunshotHearingRadius), _self.ObjectId, NoiseKind.Gunshot);
         }
 

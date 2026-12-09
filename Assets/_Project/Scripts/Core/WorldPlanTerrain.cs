@@ -65,6 +65,8 @@ namespace Game.Core
             return r < 0 || r > 254 ? PollutionGrid.Sea : (byte)r;
         }
 
+        public float HeightAt(float x, float z) => _plan.Height(x, z);
+
         public float SlopeDegAt(float x, float z) => (float)(Math.Atan(_plan.SlopeTan(x, z)) * 180.0 / Math.PI);
 
         public byte RoadAt(float x, float z)

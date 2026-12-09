@@ -78,7 +78,8 @@ namespace Game.Tests
             for (int seed = 1; seed < 80; seed++)
             {
                 Assert.IsTrue(_director.ServerConfigure(Fast(), seed));
-                if (accept(_director.Match.Timeline.Order[0])) return;
+                int first = _director.Match.Timeline.Order[0];
+                if (accept(first) && _director.Match.EndingOf(first) == RegionEnding.Gas) return; // a bombarded first region deals no gas damage (ADR-484)
             }
             Assert.Fail("no seed gives the first region the test needs");
         }
@@ -129,7 +130,9 @@ namespace Game.Tests
             int first = m.Timeline.Order[0];
             var at = _director.RegionCentre(first);
             int cell = m.CellAt(at.x, at.z);
+            t = m.Timeline.ConfirmSeconds[1] - 1; // the gas has risen over the whole first region by then (Fast: 3 s rise)
             float plain = m.Timeline.DamagePerSecond(cell, t + 60);
+            Assert.Greater(plain, 0f);
             cover.UseAntidote(t + 60, m.Rules);
             Assert.AreEqual(plain * 0.1f, m.DamagePerSecondAt(at.x, at.z, t + 60, cover.Cover), 1e-3f);
             yield return null;
@@ -184,9 +187,16 @@ namespace Game.Tests
             var rules = Timed(3f, 2f);
             rules.ConfirmMinutes[1] = 40f / 60f;
             rules.WarningLeadSeconds = 75f; // the second confirmation is pushed to >= 63 s (1 min gap): warned from the start
+            rules.GasRiseMinutes = 3f / 60f; // the rising gas (ADR-484) tops the region within the wait below
             int sirens = ZoneBanner.SirenCount;
-            // Not every region can close first: take the seed's first one and stand in one of its stations.
-            Assert.IsTrue(_director.ServerConfigure(rules, 1));
+            // Not every region can close first: take the seed's first one (a gas ending, ADR-484) and stand in one of its stations.
+            int seed = 1;
+            for (; seed < 80; seed++)
+            {
+                Assert.IsTrue(_director.ServerConfigure(rules, seed));
+                if (_director.Match.EndingOf(_director.Match.Timeline.Order[0]) == RegionEnding.Gas) break;
+            }
+            Assert.Less(seed, 80, "a seed whose first region ends in gas");
             int player = _director.Match.Timeline.Order[0];
             int second = _director.Match.Timeline.Order[1];
             var sites = ElevatorDoors.Instance.Sites;

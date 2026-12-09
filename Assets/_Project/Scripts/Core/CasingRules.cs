@@ -49,6 +49,14 @@ namespace Game.Core
             return true;
         }
 
+        // As above with the weapon's data: a bolt action throws its case when the bolt opens (ADR-488).
+        public static bool TryGet(WeaponDef weapon, out CasingSpec spec)
+        {
+            if (weapon == null || !TryGet(weapon.Id, out spec)) { spec = default; return false; }
+            if (weapon.IsBoltAction) { spec.Timing = EjectTiming.Bolt; spec.DelaySeconds = BoltMotion.OpenSeconds(weapon); }
+            return true;
+        }
+
         // Diameter and length (m) of a case, roughly 9 mm, 5.56, .308 and a 12-gauge hull.
         public static void Size(CasingKind kind, out float diameter, out float length)
         {

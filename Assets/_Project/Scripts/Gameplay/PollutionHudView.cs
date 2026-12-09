@@ -96,7 +96,7 @@ namespace Game.Gameplay
             var keys = me.GetComponent<KeyHolder>();
             _cover.Cover = keys != null ? new GasCover { Until = keys.CoverUntil.Value, Factor = keys.CoverFactor.Value } : default;
             var p = me.transform.position;
-            var model = PollutionHud.Build(match, _director.Now, p.x, p.z, _cover);
+            var model = PollutionHud.Build(match, _director.Now, p.x, p.y, p.z, _cover);
             // Sealed in the gas names where the player is, not the next warned region (it read "[봉쇄됨] <a warned region>").
             string region = model.InGas ? _director.RegionNameOf(_director.RegionIndexAt(p)) : model.BannerVisible ? _director.RegionNameOf(model.BannerRegion) : "";
             Apply(model, region, keys != null ? keys.Keys.Value : 0);
@@ -124,7 +124,8 @@ namespace Game.Gameplay
             Model = model;
             var hud = Hud.Instance;
             if (hud != null && hud.Hazard != null) hud.Hazard.Set(PollutionHud.ToHazard(model, region, keys, PollutionChipFlag.None));
-            string line = PollutionHud.GasLine(model);
+            string line = PollutionHud.GasLine(model), level = PollutionHud.LevelLine(model);
+            if (level.Length > 0) line = line.Length > 0 ? line + " · " + level : level;
             if (line != GasText) GasText = line; // shown on the zone panel
             ShowCover(model);
             float geiger = PollutionHud.GeigerClicksPerSecond(model);
