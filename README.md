@@ -1,17 +1,6 @@
 <div align="center">
 
-<pre>
-┌───────────────────────────────┐
-│   ▼  B1              SUBLEVEL │
-├───────────────┬───────────────┤
-│               │               │
-│               │               │
-│             ◀ │ ▶             │
-│               │               │
-│               │               │
-└───────────────┴───────────────┘
-   doors open in  3 . . 2 . . 1
-</pre>
+<img src="docs/readme_elevator.svg" width="720" alt="Elevator doors count down and open">
 
 **A battle royale where nobody jumps out of a plane.<br>You take the elevator.**
 

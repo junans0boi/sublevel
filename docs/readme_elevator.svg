@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" width="720" height="320" role="img" aria-label="Elevator doors count down from 3 and slide open to reveal SUBLEVEL">
+  <title>SUBLEVEL: the elevator doors open</title>
+  <style>
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+    .t { fill: #c9d1d9; }
+    .dim { fill: #6e7681; }
+    .amber { fill: #f0b429; }
+    .door-l { animation: open-l 7s ease-in-out infinite; }
+    .door-r { animation: open-r 7s ease-in-out infinite; }
+    .glow { animation: glow 7s ease-in-out infinite; }
+    .arrow { animation: blink 1s steps(1) infinite; }
+    .n3 { animation: n3 7s steps(1) infinite; }
+    .n2 { animation: n2 7s steps(1) infinite; }
+    .n1 { animation: n1 7s steps(1) infinite; }
+    .nd { animation: nd 7s steps(1) infinite; }
+    @keyframes open-l { 0%, 40% { transform: translateX(0); } 55%, 86% { transform: translateX(-132px); } 100% { transform: translateX(0); } }
+    @keyframes open-r { 0%, 40% { transform: translateX(0); } 55%, 86% { transform: translateX(132px); } 100% { transform: translateX(0); } }
+    @keyframes glow { 0%, 40% { opacity: 0; } 55%, 86% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes blink { 0% { opacity: 1; } 50% { opacity: .25; } }
+    @keyframes n3 { 0% { opacity: 1; } 13% { opacity: 0; } }
+    @keyframes n2 { 0% { opacity: 0; } 13% { opacity: 1; } 26% { opacity: 0; } }
+    @keyframes n1 { 0% { opacity: 0; } 26% { opacity: 1; } 40% { opacity: 0; } }
+    @keyframes nd { 0% { opacity: 0; } 40% { opacity: 1; } 92% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .door-l, .door-r, .glow, .arrow, .n3, .n2, .n1, .nd { animation: none; }
+      .door-l { transform: translateX(-132px); }
+      .door-r { transform: translateX(132px); }
+      .n3, .n2, .n1 { opacity: 0; }
+    }
+  </style>
+  <defs>
+    <clipPath id="shaft"><rect x="228" y="88" width="264" height="180"/></clipPath>
+    <radialGradient id="light" cx="50%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#f0b429" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#f0b429" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="brush" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#30363d"/>
+      <rect width="1" height="6" fill="#3a414a"/>
+    </pattern>
+  </defs>
+
+  <rect width="720" height="320" rx="12" fill="#0d1117"/>
+
+  <!-- frame and floor indicator -->
+  <rect x="216" y="36" width="288" height="244" rx="4" fill="#161b22" stroke="#8b949e" stroke-width="2"/>
+  <line x1="216" y1="78" x2="504" y2="78" stroke="#8b949e" stroke-width="2"/>
+  <text x="236" y="64" font-size="20" class="amber arrow">▼</text>
+  <text x="262" y="64" font-size="20" class="amber">B1</text>
+  <text x="484" y="64" font-size="16" text-anchor="end" class="dim">SUBLEVEL</text>
+
+  <!-- what's behind the doors -->
+  <rect x="228" y="88" width="264" height="180" fill="#0b0e13"/>
+  <rect x="228" y="88" width="264" height="180" fill="url(#light)" class="glow"/>
+  <text x="360" y="172" font-size="34" font-weight="700" text-anchor="middle" class="t" letter-spacing="3">SUBLEVEL</text>
+  <text x="360" y="202" font-size="13" text-anchor="middle" class="dim">6 s spawn protection.</text>
+  <text x="360" y="222" font-size="13" text-anchor="middle" class="dim">good luck.</text>
+
+  <!-- doors -->
+  <g clip-path="url(#shaft)">
+    <g class="door-l">
+      <rect x="228" y="88" width="132" height="180" fill="url(#brush)" stroke="#484f58"/>
+      <text x="340" y="184" font-size="16" text-anchor="middle" class="t">◀</text>
+    </g>
+    <g class="door-r">
+      <rect x="360" y="88" width="132" height="180" fill="url(#brush)" stroke="#484f58"/>
+      <text x="380" y="184" font-size="16" text-anchor="middle" class="t">▶</text>
+    </g>
+  </g>
+
+  <!-- countdown -->
+  <text x="360" y="306" font-size="15" text-anchor="middle" class="dim n3">doors open in 3 . . . .</text>
+  <text x="360" y="306" font-size="15" text-anchor="middle" class="dim n2">doors open in . . 2 . .</text>
+  <text x="360" y="306" font-size="15" text-anchor="middle" class="dim n1">doors open in . . . . 1</text>
+  <text x="360" y="306" font-size="15" text-anchor="middle" class="amber nd">doors open.</text>
+</svg>
